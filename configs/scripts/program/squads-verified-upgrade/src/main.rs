@@ -316,28 +316,39 @@ fn extract_verified_build_instruction(
         .into());
     }
 
-    // The otter-verify build record is per-program (its PDA is derived from the
-    // program address), so the program being upgraded must appear in the
-    // instruction's accounts. This rejects a record exported for a different
-    // program.
-    let references_program = instruction
-        .accounts
-        .iter()
-        .any(|meta| &meta.pubkey == expected_program);
-    if !references_program {
+    // Both initialize and update take the accounts
+    // [build_params, authority, program_address, system_program], and the
+    // build record is the PDA ["otter_verify", authority, program_address].
+    // Check each by position (not just membership) so a record written for a
+    // different program cannot pass by listing the upgraded program elsewhere,
+    // e.g. as an extra remaining account.
+    let account = |index: usize| instruction.accounts.get(index);
+
+    if account(2).map(|meta| &meta.pubkey) != Some(expected_program) {
         return Err(format!(
-            "verified-build instruction does not reference the upgraded program {expected_program}"
+            "verified-build instruction program account (index 2) is not the upgraded program {expected_program}"
         )
         .into());
     }
 
-    let signs = instruction
-        .accounts
-        .iter()
-        .any(|meta| &meta.pubkey == expected_uploader && meta.is_signer);
-    if !signs {
+    if !matches!(account(1), Some(meta) if &meta.pubkey == expected_uploader && meta.is_signer) {
         return Err(format!(
-            "verified-build instruction does not require uploader {expected_uploader} as a signer"
+            "verified-build instruction authority (index 1) is not uploader {expected_uploader} as a signer"
+        )
+        .into());
+    }
+
+    let (expected_record, _) = Pubkey::find_program_address(
+        &[
+            b"otter_verify",
+            expected_uploader.as_ref(),
+            expected_program.as_ref(),
+        ],
+        &otter_verify,
+    );
+    if account(0).map(|meta| &meta.pubkey) != Some(&expected_record) {
+        return Err(format!(
+            "verified-build instruction build record (index 0) is not the PDA {expected_record} for uploader {expected_uploader} and program {expected_program}"
         )
         .into());
     }

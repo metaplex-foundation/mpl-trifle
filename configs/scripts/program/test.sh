@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# Fail on the first error, and keep cargo's exit status when its output is
+# piped through solfmt.
+set -eo pipefail
+
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 OUTPUT="./programs/.bin"
 # go to parent folder
