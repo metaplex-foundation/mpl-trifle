@@ -17,6 +17,8 @@ yarn-error.log*
 ./package-lock.json
 
 .env
+# Non-secret toolchain pins read by the shared CI workflows.
+!.github/.env
 .vscode
 .idea
 .anchor

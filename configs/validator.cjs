@@ -2,7 +2,7 @@ const path = require("path");
 
 const programDir = path.join(__dirname, "..", "programs");
 function getProgram(dir, programName) {
-  return path.join(programDir, dir, "target", "deploy", programName);
+  return path.join(programDir, ".bin", programName);
 }
 function getExternalProgram(programName) {
   return path.join(__dirname, "external-programs", programName);
