@@ -33,14 +33,14 @@ env:
 jobs:
   build_programs:
     name: Programs
-    uses: metaplex-foundation/actions/.github/workflows/build-programs.yml@e254cd631b3f153962713348579b5080ccc74cd2 # v2.1.1
+    uses: metaplex-foundation/actions/.github/workflows/build-programs.yml@6366751a998eff830d3307991254b4209655249e # v2.2.5
     permissions:
       contents: read
 
   test_js:
     name: JS client
     needs: build_programs
-    uses: metaplex-foundation/actions/.github/workflows/test-js-client.yml@e254cd631b3f153962713348579b5080ccc74cd2 # v2.1.1
+    uses: metaplex-foundation/actions/.github/workflows/test-js-client.yml@6366751a998eff830d3307991254b4209655249e # v2.2.5
     permissions:
       contents: read
     with:
@@ -54,7 +54,7 @@ jobs:
       contents: write
     steps:
       - name: Git checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Install Node.js
         uses: metaplex-foundation/actions/install-node-with-pnpm@v1
@@ -94,7 +94,7 @@ jobs:
         run: pnpm publish --no-git-checks --tag ${{ inputs.tag }}
 
       - name: Commit and tag new version
-        uses: stefanzweifel/git-auto-commit-action@v4
+        uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: Deploy JS client v${{ steps.bump.outputs.new_version }}
           tagging_message: js@v${{ steps.bump.outputs.new_version }}
@@ -114,7 +114,7 @@ jobs:
       url: ${{ steps.deploy.outputs.url }}
     steps:
       - name: Git checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.ref }}
 
