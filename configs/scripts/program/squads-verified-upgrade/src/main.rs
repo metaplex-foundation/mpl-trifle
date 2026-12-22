@@ -2,6 +2,11 @@
 //! BPF program upgrade and the verified-build PDA write so the squads vault
 //! executes both atomically in one proposal.
 //!
+//! The atomicity holds only when the proposal is executed whole with Squads v3
+//! `execute_transaction`. squads-mpl also lets a member run the instructions one
+//! at a time with `execute_instruction`, which can apply the upgrade without the
+//! verified-build write; operators must not execute this proposal that way.
+//!
 //! The bot key can only *create and activate* the proposal; the multisig still
 //! approves and executes. The guards below fail closed before anything is
 //! written on-chain.
@@ -316,29 +321,13 @@ fn extract_verified_build_instruction(
         .into());
     }
 
-    // Both initialize and update take the accounts
-    // [build_params, authority, program_address, system_program], and the
-    // build record is the PDA ["otter_verify", authority, program_address].
-    // Check each by position (not just membership) so a record written for a
-    // different program cannot pass by listing the upgraded program elsewhere,
-    // e.g. as an extra remaining account.
-    let account = |index: usize| instruction.accounts.get(index);
-
-    if account(2).map(|meta| &meta.pubkey) != Some(expected_program) {
-        return Err(format!(
-            "verified-build instruction program account (index 2) is not the upgraded program {expected_program}"
-        )
-        .into());
-    }
-
-    if !matches!(account(1), Some(meta) if &meta.pubkey == expected_uploader && meta.is_signer) {
-        return Err(format!(
-            "verified-build instruction authority (index 1) is not uploader {expected_uploader} as a signer"
-        )
-        .into());
-    }
-
-    let (expected_record, _) = Pubkey::find_program_address(
+    // Account check, by position: otter-verify reads initialize/update accounts
+    // as [build_params PDA, authority (signer), program_address, system_program]
+    // and Anchor ignores any trailing accounts. Checking membership alone would
+    // let a tampered file write program B's record and append program A as an
+    // extra account, so pin every position, including the PDA derived from
+    // the uploader and the upgraded program.
+    let (expected_pda, _) = Pubkey::find_program_address(
         &[
             b"otter_verify",
             expected_uploader.as_ref(),
@@ -346,9 +335,40 @@ fn extract_verified_build_instruction(
         ],
         &otter_verify,
     );
-    if account(0).map(|meta| &meta.pubkey) != Some(&expected_record) {
+    let system_program = solana_sdk::system_program::id();
+    let accounts = &instruction.accounts;
+    if accounts.len() != 4 {
         return Err(format!(
-            "verified-build instruction build record (index 0) is not the PDA {expected_record} for uploader {expected_uploader} and program {expected_program}"
+            "verified-build instruction has {} accounts, expected 4 (build record, uploader, program, system program)",
+            accounts.len()
+        )
+        .into());
+    }
+    if accounts[0].pubkey != expected_pda || !accounts[0].is_writable {
+        return Err(format!(
+            "verified-build account 0 is {} (writable: {}), expected the writable build record {expected_pda} for program {expected_program}",
+            accounts[0].pubkey, accounts[0].is_writable
+        )
+        .into());
+    }
+    if accounts[1].pubkey != *expected_uploader || !accounts[1].is_signer {
+        return Err(format!(
+            "verified-build account 1 is {} (signer: {}), expected uploader {expected_uploader} as a signer",
+            accounts[1].pubkey, accounts[1].is_signer
+        )
+        .into());
+    }
+    if accounts[2].pubkey != *expected_program {
+        return Err(format!(
+            "verified-build account 2 is {}, expected the upgraded program {expected_program}",
+            accounts[2].pubkey
+        )
+        .into());
+    }
+    if accounts[3].pubkey != system_program {
+        return Err(format!(
+            "verified-build account 3 is {}, expected the system program {system_program}",
+            accounts[3].pubkey
         )
         .into());
     }
